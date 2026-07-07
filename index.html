@@ -1,0 +1,1142 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>アクティブオセロ</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg: #07111f;
+      --panel: rgba(9, 21, 34, 0.9);
+      --line: rgba(226, 186, 84, 0.5);
+      --gold: #f3bd43;
+      --green: #39d353;
+      --blue: #38a3ff;
+      --text: #fff8df;
+      --muted: #b7c6c9;
+      --danger: #ff716b;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      overflow: hidden;
+      color: var(--text);
+      font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
+      background:
+        radial-gradient(circle at 18% 14%, rgba(243, 189, 67, 0.16), transparent 28%),
+        radial-gradient(circle at 82% 72%, rgba(56, 163, 255, 0.16), transparent 26%),
+        linear-gradient(135deg, #061020, #0a1828 48%, #050b14);
+    }
+
+    button,
+    input {
+      font: inherit;
+    }
+
+    #app {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      min-width: 320px;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .screen {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 28px;
+      background: linear-gradient(120deg, rgba(3, 7, 14, 0.92), rgba(3, 12, 22, 0.68));
+      transition: opacity 200ms ease, transform 200ms ease;
+    }
+
+    .hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.985);
+    }
+
+    .title-card,
+    .result-card {
+      width: min(980px, 100%);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: clamp(20px, 4vw, 44px);
+      background: linear-gradient(145deg, rgba(10, 22, 36, 0.96), rgba(7, 13, 25, 0.94));
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+    }
+
+    .title-grid {
+      display: grid;
+      grid-template-columns: 1fr minmax(280px, 420px);
+      gap: 34px;
+      align-items: center;
+    }
+
+    h1 {
+      margin: 0 0 14px;
+      color: #ffe27b;
+      font-size: clamp(52px, 9vw, 118px);
+      line-height: 0.94;
+      letter-spacing: 0;
+      text-shadow: 0 6px 0 #110b05, 0 16px 24px rgba(0, 0, 0, 0.6);
+    }
+
+    .lead {
+      margin: 0;
+      max-width: 580px;
+      color: var(--muted);
+      font-size: clamp(16px, 2.2vw, 22px);
+      line-height: 1.65;
+    }
+
+    .connection-panel {
+      display: grid;
+      gap: 16px;
+    }
+
+    .role-box {
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 8px;
+      padding: 16px;
+      background: rgba(255, 255, 255, 0.045);
+    }
+
+    .role-box.server { border-color: rgba(57, 211, 83, 0.42); }
+    .role-box.client { border-color: rgba(56, 163, 255, 0.46); }
+
+    .role-title {
+      margin: 0 0 10px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .field {
+      display: grid;
+      grid-template-columns: 116px minmax(0, 1fr);
+      gap: 10px;
+      align-items: center;
+      margin-top: 10px;
+    }
+
+    .field-label {
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .title-status {
+      border: 1px solid rgba(243, 189, 67, 0.38);
+      border-radius: 8px;
+      padding: 12px 14px;
+      color: #ffe27b;
+      font-size: 14px;
+      font-weight: 800;
+      background: rgba(0, 0, 0, 0.22);
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+      margin-top: 10px;
+    }
+
+    input {
+      width: 100%;
+      min-width: 0;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 8px;
+      padding: 12px 13px;
+      color: #fff;
+      background: rgba(0, 0, 0, 0.28);
+      outline: none;
+    }
+
+    input:focus {
+      border-color: var(--gold);
+      box-shadow: 0 0 0 3px rgba(243, 189, 67, 0.18);
+    }
+
+    .btn {
+      min-height: 46px;
+      border: 0;
+      border-radius: 8px;
+      padding: 0 18px;
+      color: #06111b;
+      font-weight: 900;
+      cursor: pointer;
+      background: linear-gradient(#ffdd74, #d89418);
+      box-shadow: 0 4px 0 rgba(102, 64, 5, 0.9), 0 14px 26px rgba(0, 0, 0, 0.28);
+    }
+
+    .btn.green { background: linear-gradient(#83ef73, #26981e); color: white; }
+    .btn.blue { background: linear-gradient(#72c5ff, #0871d8); color: white; }
+    .btn.ghost { color: #fff; background: rgba(255, 255, 255, 0.12); box-shadow: none; }
+
+    .btn:active { transform: translateY(2px); box-shadow: 0 2px 0 rgba(102, 64, 5, 0.9); }
+
+    #statusBar {
+      position: absolute;
+      left: 18px;
+      right: 18px;
+      bottom: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      color: var(--muted);
+      font-size: 14px;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+    }
+
+    .pill {
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      padding: 8px 12px;
+      background: rgba(0, 0, 0, 0.28);
+    }
+
+    .result-card {
+      max-width: 620px;
+      text-align: center;
+    }
+
+    .result-card h2 {
+      margin: 0 0 14px;
+      color: #ffe27b;
+      font-size: clamp(38px, 7vw, 72px);
+      line-height: 1;
+      letter-spacing: 0;
+    }
+
+    .score-line {
+      display: flex;
+      justify-content: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      margin: 22px 0 26px;
+      color: #fff;
+      font-size: 20px;
+      font-weight: 800;
+    }
+
+    #copyToast {
+      position: absolute;
+      top: 16px;
+      left: 50%;
+      translate: -50% 0;
+      border-radius: 8px;
+      padding: 10px 14px;
+      opacity: 0;
+      color: #07111f;
+      font-weight: 800;
+      background: #ffe27b;
+      transition: opacity 180ms ease;
+      pointer-events: none;
+    }
+
+    #copyToast.show { opacity: 1; }
+
+    @media (max-width: 760px) {
+      body { overflow: auto; }
+      #app { min-height: 100svh; }
+      .title-grid { grid-template-columns: 1fr; }
+      .screen { align-items: start; overflow: auto; }
+      .field { grid-template-columns: 100px minmax(0, 1fr); }
+      .row { grid-template-columns: 1fr; }
+      #statusBar { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <canvas id="gameCanvas" aria-label="アクティブオセロのゲーム画面"></canvas>
+
+    <section id="titleScreen" class="screen">
+      <div class="title-card">
+        <div class="title-grid">
+          <div>
+            <h1>アクティブ<br>オセロ</h1>
+            <p class="lead">PeerJS と WebRTC でつながる、移動して石を置くオセロです。ID はチャットなど別の手段で相手に伝えて接続します。</p>
+          </div>
+          <div class="connection-panel">
+            <div class="role-box server">
+              <p class="role-title">サーバー</p>
+              <label class="field">
+                <span class="field-label">プレイヤー名</span>
+                <input id="serverName" value="サーバー" autocomplete="off" maxlength="12" aria-label="サーバー側の表示名">
+              </label>
+              <label class="field">
+                <span class="field-label">サーバーID</span>
+                <input id="serverId" value="active-othello-server" autocomplete="off" aria-label="サーバーID">
+              </label>
+              <div class="row">
+                <button id="hostBtn" class="btn green">サーバーで開始</button>
+                <button id="copyServerBtn" class="btn ghost" title="IDをコピー">コピー</button>
+              </div>
+            </div>
+            <div class="role-box client">
+              <p class="role-title">クライアント</p>
+              <label class="field">
+                <span class="field-label">プレイヤー名</span>
+                <input id="clientName" value="クライアント" autocomplete="off" maxlength="12" aria-label="クライアント側の表示名">
+              </label>
+              <label class="field">
+                <span class="field-label">クライアントID</span>
+                <input id="clientId" value="active-othello-client" autocomplete="off" aria-label="クライアントID">
+              </label>
+              <label class="field">
+                <span class="field-label">接続先サーバーID</span>
+                <input id="remoteId" value="active-othello-server" autocomplete="off" aria-label="接続先サーバーID">
+              </label>
+              <div class="row">
+                <button id="joinBtn" class="btn blue">クライアントで接続</button>
+                <button id="copyClientBtn" class="btn ghost" title="IDをコピー">コピー</button>
+              </div>
+            </div>
+            <div id="titleStatus" class="title-status">サーバーまたはクライアントを選んでください</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="resultScreen" class="screen hidden">
+      <div class="result-card">
+        <h2 id="resultTitle">結果</h2>
+        <p id="resultMessage" class="lead"></p>
+        <div class="score-line">
+          <span id="scoreA">サーバー 2</span>
+          <span id="scoreB">クライアント 2</span>
+        </div>
+        <button id="backTitleBtn" class="btn">タイトルへ</button>
+      </div>
+    </section>
+
+    <div id="statusBar">
+      <span id="modePill" class="pill">未接続</span>
+      <span id="turnPill" class="pill">タイトル画面</span>
+      <span class="pill">移動: 矢印キー / WASD</span>
+      <span class="pill">置く: Space / Enter</span>
+    </div>
+    <div id="copyToast">コピーしました</div>
+  </div>
+
+  <script>
+    const SIZE = 8;
+    const EMPTY = 0;
+    const A = 1;
+    const B = 2;
+    const DIRS = [
+      [-1, -1], [0, -1], [1, -1],
+      [-1, 0],           [1, 0],
+      [-1, 1],  [0, 1],  [1, 1]
+    ];
+
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const titleScreen = document.getElementById("titleScreen");
+    const resultScreen = document.getElementById("resultScreen");
+    const modePill = document.getElementById("modePill");
+    const turnPill = document.getElementById("turnPill");
+    const resultTitle = document.getElementById("resultTitle");
+    const resultMessage = document.getElementById("resultMessage");
+    const scoreA = document.getElementById("scoreA");
+    const scoreB = document.getElementById("scoreB");
+    const copyToast = document.getElementById("copyToast");
+    const titleStatus = document.getElementById("titleStatus");
+
+    let role = null;
+    let peer = null;
+    let conn = null;
+    let lastTime = performance.now();
+    let screen = "title";
+    let statusText = "未接続";
+    let gameOverAt = 0;
+    let startTimer = null;
+
+    const game = {
+      board: createBoard(),
+      turn: A,
+      cursors: {
+        [A]: { x: 2, y: 2, tx: 2, ty: 2, px: 2, py: 2 },
+        [B]: { x: 5, y: 5, tx: 5, ty: 5, px: 5, py: 5 }
+      },
+      flips: [],
+      particles: [],
+      message: "接続待ち",
+      winner: 0,
+      names: {
+        [A]: "サーバー",
+        [B]: "クライアント"
+      }
+    };
+
+    function createBoard() {
+      const board = Array.from({ length: SIZE }, () => Array(SIZE).fill(EMPTY));
+      board[3][3] = B;
+      board[4][4] = B;
+      board[3][4] = A;
+      board[4][3] = A;
+      return board;
+    }
+
+    function resetGame() {
+      game.board = createBoard();
+      game.turn = A;
+      game.names[A] = playerNameFromInput("serverName", "サーバー");
+      game.names[B] = game.names[B] || "クライアント";
+      game.cursors[A] = { x: 2, y: 2, tx: 2, ty: 2, px: 2, py: 2 };
+      game.cursors[B] = { x: 5, y: 5, tx: 5, ty: 5, px: 5, py: 5 };
+      game.flips = [];
+      game.particles = [];
+      game.message = "早い者勝ちで置けます";
+      game.winner = 0;
+      gameOverAt = 0;
+      resultScreen.classList.add("hidden");
+      titleScreen.classList.add("hidden");
+      screen = "game";
+      updateHud();
+      broadcastState();
+    }
+
+    function cloneBoard(board) {
+      return board.map(row => row.slice());
+    }
+
+    function inside(x, y) {
+      return x >= 0 && x < SIZE && y >= 0 && y < SIZE;
+    }
+
+    function opponent(player) {
+      return player === A ? B : A;
+    }
+
+    function collectFlips(board, x, y, player) {
+      if (!inside(x, y) || board[y][x] !== EMPTY) return [];
+      const other = opponent(player);
+      const flips = [];
+      for (const [dx, dy] of DIRS) {
+        const line = [];
+        let cx = x + dx;
+        let cy = y + dy;
+        while (inside(cx, cy) && board[cy][cx] === other) {
+          line.push({ x: cx, y: cy });
+          cx += dx;
+          cy += dy;
+        }
+        if (line.length && inside(cx, cy) && board[cy][cx] === player) {
+          flips.push(...line);
+        }
+      }
+      return flips;
+    }
+
+    function hasValidMove(board, player) {
+      for (let y = 0; y < SIZE; y++) {
+        for (let x = 0; x < SIZE; x++) {
+          if (collectFlips(board, x, y, player).length) return true;
+        }
+      }
+      return false;
+    }
+
+    function counts() {
+      let a = 0;
+      let b = 0;
+      for (const row of game.board) {
+        for (const cell of row) {
+          if (cell === A) a++;
+          if (cell === B) b++;
+        }
+      }
+      return { a, b };
+    }
+
+    function tryPlace(player) {
+      if (screen !== "game" || ![A, B].includes(player) || (role === "client" && player === A)) return;
+      const cursor = game.cursors[player];
+      const x = cursor.tx;
+      const y = cursor.ty;
+      const flips = collectFlips(game.board, x, y, player);
+      if (!flips.length) {
+        game.message = "そこには置けません";
+        burst(x, y, "#ff716b", 10, 0.45);
+        broadcastState();
+        return;
+      }
+      game.board[y][x] = player;
+      for (const f of flips) {
+        game.board[f.y][f.x] = player;
+        game.flips.push({ x: f.x, y: f.y, player, age: 0, duration: 0.7 });
+        burst(f.x, f.y, player === A ? "#f7f7f2" : "#10151b", 20, 1);
+      }
+      game.flips.push({ x, y, player, age: 0, duration: 0.5, placed: true });
+      burst(x, y, "#ffe27b", 26, 1.25);
+      updatePlacementStatus(player);
+      broadcastState();
+    }
+
+    function updatePlacementStatus(player) {
+      const aHas = hasValidMove(game.board, A);
+      const bHas = hasValidMove(game.board, B);
+      if (!aHas && !bHas) {
+        finishGame();
+        return;
+      }
+      const notes = [];
+      if (!aHas) notes.push(`${nameOf(A)}は置ける場所なし`);
+      if (!bHas) notes.push(`${nameOf(B)}は置ける場所なし`);
+      game.message = `${nameOf(player)}が置きました${notes.length ? " / " + notes.join(" / ") : ""}`;
+    }
+
+    function finishGame() {
+      const c = counts();
+      game.winner = c.a === c.b ? 0 : c.a > c.b ? A : B;
+      game.message = "ゲーム終了";
+      showResult();
+      broadcastState();
+    }
+
+    function nameOf(player) {
+      return game.names[player] || (player === A ? "サーバー" : "クライアント");
+    }
+
+    function playerNameFromInput(inputId, fallback) {
+      const value = document.getElementById(inputId).value.trim();
+      return value || fallback;
+    }
+
+    function moveCursor(player, dx, dy) {
+      if (screen !== "game") return;
+      if (role === "client" && player === A) return;
+      const cursor = game.cursors[player];
+      const nx = Math.max(0, Math.min(SIZE - 1, cursor.tx + dx));
+      const ny = Math.max(0, Math.min(SIZE - 1, cursor.ty + dy));
+      if (nx === cursor.tx && ny === cursor.ty) return;
+      cursor.px = cursor.x;
+      cursor.py = cursor.y;
+      cursor.tx = nx;
+      cursor.ty = ny;
+      if (role === "client") {
+        send({ type: "cursor", player, x: nx, y: ny });
+      } else {
+        broadcastState();
+      }
+    }
+
+    function localPlayer() {
+      if (role === "server") return A;
+      if (role === "client") return B;
+      return A;
+    }
+
+    function send(data) {
+      if (conn && conn.open) conn.send(data);
+    }
+
+    function setTitleStatus(text) {
+      titleStatus.textContent = text;
+    }
+
+    function broadcastState() {
+      if (role === "server") {
+        send({
+          type: "state",
+          state: {
+            board: game.board,
+            turn: game.turn,
+            cursors: {
+              [A]: { tx: game.cursors[A].tx, ty: game.cursors[A].ty },
+              [B]: { tx: game.cursors[B].tx, ty: game.cursors[B].ty }
+            },
+            message: game.message,
+            winner: game.winner,
+            names: game.names,
+            screen
+          }
+        });
+      }
+      updateHud();
+    }
+
+    function applyRemoteState(state) {
+      const oldBoard = cloneBoard(game.board);
+      game.board = cloneBoard(state.board);
+      game.turn = state.turn;
+      game.message = state.message;
+      game.winner = state.winner;
+      if (state.names) {
+        game.names[A] = state.names[A] || game.names[A];
+        game.names[B] = state.names[B] || game.names[B];
+      }
+      for (const id of [A, B]) {
+        const cursor = game.cursors[id];
+        cursor.px = cursor.x;
+        cursor.py = cursor.y;
+        cursor.tx = state.cursors[id].tx;
+        cursor.ty = state.cursors[id].ty;
+      }
+      for (let y = 0; y < SIZE; y++) {
+        for (let x = 0; x < SIZE; x++) {
+          if (oldBoard[y][x] && oldBoard[y][x] !== game.board[y][x]) {
+            game.flips.push({ x, y, player: game.board[y][x], age: 0, duration: 0.7 });
+            burst(x, y, game.board[y][x] === A ? "#f7f7f2" : "#10151b", 18, 1);
+          }
+        }
+      }
+      if (state.screen === "game") {
+        screen = "game";
+        titleScreen.classList.add("hidden");
+        resultScreen.classList.add("hidden");
+      } else if (state.screen === "result") {
+        screen = "result";
+        showResult(false);
+      }
+      updateHud();
+    }
+
+    function setupConnection(c) {
+      conn = c;
+      conn.on("open", () => {
+        statusText = "接続中";
+        modePill.textContent = `${role === "server" ? "サーバー" : "クライアント"}: ${peer.id}`;
+        if (role === "server") {
+          setTitleStatus("クライアントが接続してきました");
+          send({ type: "welcome", name: game.names[A] });
+        }
+        if (role === "client") {
+          game.names[B] = playerNameFromInput("clientName", "クライアント");
+          setTitleStatus("サーバーに接続しています");
+          send({ type: "hello", name: game.names[B] });
+        }
+        updateHud();
+      });
+      conn.on("data", data => {
+        if (role === "server") {
+          if (data.type === "hello") {
+            game.names[B] = String(data.name || "").trim() || "クライアント";
+            setTitleStatus(`${nameOf(B)}さんが接続してきました`);
+            clearTimeout(startTimer);
+            startTimer = setTimeout(resetGame, 650);
+          }
+          if (data.type === "cursor") {
+            const cursor = game.cursors[data.player];
+            cursor.px = cursor.x;
+            cursor.py = cursor.y;
+            cursor.tx = data.x;
+            cursor.ty = data.y;
+            broadcastState();
+          }
+          if (data.type === "place") tryPlace(data.player);
+          if (data.type === "backTitle") backToTitle(true);
+        } else {
+          if (data.type === "welcome") {
+            game.names[A] = String(data.name || "").trim() || "サーバー";
+            setTitleStatus(`${nameOf(A)}さんに接続しました`);
+          } else if (data.type === "state") {
+            applyRemoteState(data.state);
+          } else if (data.type === "backTitle") {
+            backToTitle(false);
+          }
+        }
+      });
+      conn.on("close", () => {
+        statusText = "切断されました";
+        setTitleStatus("接続が切断されました");
+        updateHud();
+      });
+    }
+
+    function createPeer(id, onReady) {
+      if (peer) peer.destroy();
+      peer = new Peer(id.trim() || undefined, { debug: 1 });
+      peer.on("open", peerId => {
+        statusText = `ID: ${peerId}`;
+        modePill.textContent = statusText;
+        onReady(peerId);
+        updateHud();
+      });
+      peer.on("error", err => {
+        statusText = `エラー: ${err.type || err.message}`;
+        modePill.textContent = statusText;
+        setTitleStatus(`接続エラー: ${err.type || err.message}`);
+      });
+    }
+
+    document.getElementById("hostBtn").addEventListener("click", () => {
+      role = "server";
+      game.names[A] = playerNameFromInput("serverName", "サーバー");
+      statusText = "サーバー作成中";
+      setTitleStatus("サーバーを作成しています");
+      createPeer(document.getElementById("serverId").value, () => {
+        peer.on("connection", setupConnection);
+        modePill.textContent = `サーバー待機中: ${peer.id}`;
+        setTitleStatus("クライアント接続待ちです");
+      });
+    });
+
+    document.getElementById("joinBtn").addEventListener("click", () => {
+      role = "client";
+      game.names[B] = playerNameFromInput("clientName", "クライアント");
+      statusText = "クライアント作成中";
+      setTitleStatus("サーバーに接続しています");
+      createPeer(document.getElementById("clientId").value, () => {
+        const remoteId = document.getElementById("remoteId").value.trim();
+        setupConnection(peer.connect(remoteId, { reliable: true }));
+      });
+    });
+
+    document.getElementById("copyServerBtn").addEventListener("click", () => copyText(document.getElementById("serverId").value));
+    document.getElementById("copyClientBtn").addEventListener("click", () => copyText(document.getElementById("clientId").value));
+    document.getElementById("backTitleBtn").addEventListener("click", () => backToTitle(true));
+
+    function copyText(text) {
+      navigator.clipboard?.writeText(text);
+      copyToast.classList.add("show");
+      setTimeout(() => copyToast.classList.remove("show"), 900);
+    }
+
+    function backToTitle(notify) {
+      screen = "title";
+      titleScreen.classList.remove("hidden");
+      resultScreen.classList.add("hidden");
+      game.board = createBoard();
+      game.flips = [];
+      game.particles = [];
+      game.winner = 0;
+      clearTimeout(startTimer);
+      setTitleStatus("サーバーまたはクライアントを選んでください");
+      statusText = peer ? `ID: ${peer.id}` : "未接続";
+      if (notify) send({ type: "backTitle" });
+      updateHud();
+    }
+
+    window.addEventListener("keydown", event => {
+      const key = event.key.toLowerCase();
+      const controls = {
+        arrowleft: [-1, 0],
+        a: [-1, 0],
+        arrowright: [1, 0],
+        d: [1, 0],
+        arrowup: [0, -1],
+        w: [0, -1],
+        arrowdown: [0, 1],
+        s: [0, 1]
+      };
+      if (controls[key]) {
+        event.preventDefault();
+        moveCursor(localPlayer(), controls[key][0], controls[key][1]);
+      }
+      if (key === " " || key === "enter") {
+        event.preventDefault();
+        const player = localPlayer();
+        if (role === "client") {
+          send({ type: "place", player });
+        } else {
+          tryPlace(player);
+        }
+      }
+    });
+
+    function updateHud() {
+      modePill.textContent = statusText;
+      if (screen === "game") {
+        const c = counts();
+        turnPill.textContent = `${game.message} / ${nameOf(A)} ${c.a} - ${nameOf(B)} ${c.b}`;
+      } else {
+        turnPill.textContent = screen === "result" ? "リザルト" : "タイトル画面";
+      }
+    }
+
+    function showResult(setScreen = true) {
+      if (setScreen) screen = "result";
+      const c = counts();
+      scoreA.textContent = `${nameOf(A)} ${c.a}`;
+      scoreB.textContent = `${nameOf(B)} ${c.b}`;
+      if (game.winner === 0) {
+        resultTitle.textContent = "引き分け";
+        resultMessage.textContent = "最後まで互角の勝負でした。";
+      } else {
+        resultTitle.textContent = `${nameOf(game.winner)}の勝ち`;
+        resultMessage.textContent = `${nameOf(game.winner)}が喜んでいます。`;
+      }
+      resultScreen.classList.remove("hidden");
+      gameOverAt = performance.now();
+      updateHud();
+    }
+
+    function burst(x, y, color, count, power) {
+      const center = cellCenter(x, y);
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = (80 + Math.random() * 180) * power;
+        game.particles.push({
+          x: center.x,
+          y: center.y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 30,
+          life: 0.55 + Math.random() * 0.45,
+          age: 0,
+          size: 3 + Math.random() * 5,
+          color
+        });
+      }
+    }
+
+    let layout = { boardX: 0, boardY: 0, cell: 64, sideX: 0, scale: 1 };
+
+    function resize() {
+      const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+      canvas.width = Math.floor(innerWidth * dpr);
+      canvas.height = Math.floor(innerHeight * dpr);
+      canvas.style.width = `${innerWidth}px`;
+      canvas.style.height = `${innerHeight}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const margin = innerWidth < 800 ? 16 : 32;
+      const side = Math.min(innerHeight - margin * 2 - 42, innerWidth < 900 ? innerWidth - margin * 2 : innerWidth * 0.56);
+      layout.cell = Math.max(30, Math.floor(side / SIZE));
+      const boardSize = layout.cell * SIZE;
+      layout.boardX = innerWidth < 900 ? (innerWidth - boardSize) / 2 : innerWidth * 0.38 - boardSize / 2;
+      layout.boardY = (innerHeight - boardSize) / 2;
+      layout.sideX = layout.boardX + boardSize + 26;
+    }
+
+    window.addEventListener("resize", resize);
+    resize();
+
+    function cellCenter(x, y) {
+      return {
+        x: layout.boardX + (x + 0.5) * layout.cell,
+        y: layout.boardY + (y + 0.5) * layout.cell
+      };
+    }
+
+    function tick(now) {
+      const dt = Math.min(0.033, (now - lastTime) / 1000);
+      lastTime = now;
+      update(dt);
+      draw(now / 1000);
+      requestAnimationFrame(tick);
+    }
+
+    function update(dt) {
+      for (const cursor of Object.values(game.cursors)) {
+        cursor.x += (cursor.tx - cursor.x) * Math.min(1, dt * 12);
+        cursor.y += (cursor.ty - cursor.y) * Math.min(1, dt * 12);
+      }
+      for (const flip of game.flips) flip.age += dt;
+      game.flips = game.flips.filter(f => f.age < f.duration);
+      for (const p of game.particles) {
+        p.age += dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 260 * dt;
+      }
+      game.particles = game.particles.filter(p => p.age < p.life);
+    }
+
+    function draw(time) {
+      ctx.clearRect(0, 0, innerWidth, innerHeight);
+      drawBackdrop(time);
+      drawBoard();
+      drawPieces();
+      drawHighlights(time);
+      drawCharacters(time);
+      drawParticles();
+      drawSidePanel(time);
+      if (screen === "title") drawAttract(time);
+      if (screen === "result") drawWinnerDance(time);
+    }
+
+    function drawBackdrop(time) {
+      const g = ctx.createLinearGradient(0, 0, innerWidth, innerHeight);
+      g.addColorStop(0, "#07111f");
+      g.addColorStop(0.55, "#0a1c22");
+      g.addColorStop(1, "#050914");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, innerWidth, innerHeight);
+      ctx.save();
+      ctx.globalAlpha = 0.13;
+      ctx.strokeStyle = "#f3bd43";
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 18; i++) {
+        const x = (i * 97 + time * 20) % (innerWidth + 160) - 80;
+        ctx.beginPath();
+        ctx.arc(x, 80 + (i % 5) * 130, 42 + (i % 4) * 12, 0.2, 1.8);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function roundRect(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function drawBoard() {
+      const size = layout.cell * SIZE;
+      ctx.save();
+      ctx.shadowColor = "rgba(0,0,0,0.55)";
+      ctx.shadowBlur = 28;
+      ctx.shadowOffsetY = 18;
+      roundRect(layout.boardX - 12, layout.boardY - 12, size + 24, size + 24, 8);
+      ctx.fillStyle = "#111a1a";
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+      roundRect(layout.boardX, layout.boardY, size, size, 8);
+      const g = ctx.createLinearGradient(layout.boardX, layout.boardY, layout.boardX + size, layout.boardY + size);
+      g.addColorStop(0, "#148545");
+      g.addColorStop(1, "#0f6e36");
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.strokeStyle = "rgba(241, 210, 124, 0.45)";
+      ctx.lineWidth = 2;
+      for (let i = 0; i <= SIZE; i++) {
+        const p = layout.boardX + i * layout.cell;
+        ctx.beginPath();
+        ctx.moveTo(p, layout.boardY);
+        ctx.lineTo(p, layout.boardY + size);
+        ctx.stroke();
+        const q = layout.boardY + i * layout.cell;
+        ctx.beginPath();
+        ctx.moveTo(layout.boardX, q);
+        ctx.lineTo(layout.boardX + size, q);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawPieces() {
+      for (let y = 0; y < SIZE; y++) {
+        for (let x = 0; x < SIZE; x++) {
+          const cell = game.board[y][x];
+          if (!cell) continue;
+          const flip = game.flips.find(f => f.x === x && f.y === y);
+          drawPiece(x, y, cell, flip);
+        }
+      }
+    }
+
+    function drawPiece(x, y, player, flip) {
+      const c = cellCenter(x, y);
+      const t = flip ? Math.min(1, flip.age / flip.duration) : 1;
+      const squash = flip ? Math.abs(Math.cos(t * Math.PI * 2)) : 1;
+      const r = layout.cell * 0.34;
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.scale(Math.max(0.12, squash), 1);
+      ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 6;
+      const g = ctx.createRadialGradient(-r * 0.35, -r * 0.45, r * 0.1, 0, 0, r);
+      if (player === A) {
+        g.addColorStop(0, "#ffffff");
+        g.addColorStop(1, "#d6d7d2");
+      } else {
+        g.addColorStop(0, "#39434a");
+        g.addColorStop(1, "#05070a");
+      }
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+      ctx.strokeStyle = player === A ? "#f4f0df" : "#1b2228";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawHighlights(time) {
+      const player = localPlayer();
+      for (let y = 0; y < SIZE; y++) {
+        for (let x = 0; x < SIZE; x++) {
+          if (!collectFlips(game.board, x, y, player).length) continue;
+          const c = cellCenter(x, y);
+          ctx.save();
+          ctx.globalAlpha = 0.22 + Math.sin(time * 4 + x + y) * 0.08;
+          ctx.fillStyle = player === A ? "#f7f7f2" : "#11151b";
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, layout.cell * 0.13, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
+
+    function drawCharacters(time) {
+      drawCharacter(A, game.cursors[A], "#39d353", time);
+      drawCharacter(B, game.cursors[B], "#f3bd43", time);
+    }
+
+    function drawCharacter(player, cursor, color, time) {
+      const c = cellCenter(cursor.x, cursor.y);
+      const bob = Math.sin(time * 8 + player) * layout.cell * 0.035;
+      const scale = layout.cell / 72;
+      ctx.save();
+      ctx.translate(c.x, c.y - layout.cell * 0.12 + bob);
+      ctx.scale(scale, scale);
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 18;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(0, 10, 32, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.shadowColor = "transparent";
+      ctx.fillStyle = player === A ? "#2fba60" : "#ffd449";
+      ctx.fillRect(-17, -8, 34, 38);
+      ctx.fillStyle = "#ffe2bd";
+      ctx.beginPath();
+      ctx.arc(0, -28, 19, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = player === A ? "#38261c" : "#6a3a28";
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * 8, -50);
+        ctx.lineTo(i * 8 + 9, -34);
+        ctx.lineTo(i * 8 - 8, -34);
+        ctx.fill();
+      }
+      ctx.fillStyle = "#111";
+      ctx.beginPath();
+      ctx.arc(-7, -29, 2.6, 0, Math.PI * 2);
+      ctx.arc(7, -29, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#8a4632";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, -23, 6, 0, Math.PI);
+      ctx.stroke();
+      ctx.strokeStyle = "#ffe2bd";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(-18, 0);
+      ctx.lineTo(-32, 14 + Math.sin(time * 10) * 3);
+      ctx.moveTo(18, 0);
+      ctx.lineTo(33, -13 + Math.sin(time * 9) * 3);
+      ctx.stroke();
+      ctx.strokeStyle = "#1b1b1b";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(-9, 30);
+      ctx.lineTo(-14, 48);
+      ctx.moveTo(9, 30);
+      ctx.lineTo(14, 48);
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(0, -74);
+      ctx.lineTo(13, -55);
+      ctx.lineTo(-13, -55);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawParticles() {
+      for (const p of game.particles) {
+        const left = 1 - p.age / p.life;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, left);
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.age * 8);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+        ctx.restore();
+      }
+    }
+
+    function drawSidePanel(time) {
+      const c = counts();
+      const compact = innerWidth < 900;
+      const x = compact ? 16 : layout.sideX;
+      const y = compact ? 14 : layout.boardY + 8;
+      const w = compact ? Math.min(380, innerWidth - 32) : Math.min(290, innerWidth - x - 24);
+      if (w < 190) return;
+      ctx.save();
+      roundRect(x, y, w, compact ? 92 : 250, 8);
+      ctx.fillStyle = "rgba(5, 13, 24, 0.78)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(243, 189, 67, 0.45)";
+      ctx.stroke();
+      ctx.fillStyle = "#ffe27b";
+      ctx.font = "800 22px Segoe UI, sans-serif";
+      ctx.fillText(game.message, x + 18, y + 36);
+      drawMiniScore(x + 18, y + 68, nameOf(A), c.a, "#f7f7f2", hasValidMove(game.board, A), time);
+      drawMiniScore(x + (compact ? 178 : 18), y + (compact ? 68 : 136), nameOf(B), c.b, "#10151b", hasValidMove(game.board, B), time);
+      ctx.restore();
+    }
+
+    function drawMiniScore(x, y, label, score, color, active, time) {
+      ctx.save();
+      if (active) {
+        ctx.shadowColor = "#ffe27b";
+        ctx.shadowBlur = 14 + Math.sin(time * 8) * 4;
+      }
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x + 15, y - 8, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#fff";
+      ctx.globalAlpha = color === "#10151b" ? 0.35 : 0.8;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.shadowColor = "transparent";
+      ctx.fillStyle = "#fff";
+      ctx.font = "700 18px Segoe UI, sans-serif";
+      ctx.fillText(`${label} ${score}`, x + 38, y - 2);
+      ctx.restore();
+    }
+
+    function drawAttract(time) {
+      const size = layout.cell * SIZE;
+      ctx.save();
+      ctx.globalAlpha = 0.22 + Math.sin(time * 3) * 0.07;
+      ctx.strokeStyle = "#ffe27b";
+      ctx.lineWidth = 4;
+      roundRect(layout.boardX - 18, layout.boardY - 18, size + 36, size + 36, 8);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawWinnerDance(time) {
+      if (!game.winner) return;
+      const cursor = game.cursors[game.winner];
+      const c = cellCenter(cursor.x, cursor.y);
+      ctx.save();
+      ctx.translate(c.x, c.y - layout.cell * 0.85);
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = "#ffe27b";
+      for (let i = 0; i < 12; i++) {
+        const a = time * 2.2 + i * Math.PI * 2 / 12;
+        const r = layout.cell * (0.65 + Math.sin(time * 5 + i) * 0.12);
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * r, Math.sin(a) * r, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
